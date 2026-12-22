@@ -87,6 +87,14 @@ enum SyntaxHighlighter {
     /// the bundled `highlight.min.js`, except `clojure`/`elixir`, which hljs rejects and so stay
     /// unhighlighted (same as before this moved off HighlightSwift).
     static func language(forPath path: String) -> String? {
+        // These have no path extension (a leading dot doesn't count as one), so match the whole name.
+        switch (path as NSString).lastPathComponent.lowercased() {
+        // hljs has no gitignore grammar and guesses AWK, which reads `/web/im` in `/web/images` as a
+        // regex with flags. Makefile colors the `#` comments and leaves patterns alone.
+        case ".gitignore", "makefile": return "makefile"
+        case "dockerfile": return "dockerfile"
+        default: break
+        }
         switch (path as NSString).pathExtension.lowercased() {
         case "swift": return "swift"
         case "m", "h": return "objectivec"

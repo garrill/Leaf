@@ -1261,6 +1261,24 @@ private extension GitRepository.StashApplyOutcome {
     @Test func unknownLanguageIsNotHighlighted() async {
         #expect(await SyntaxHighlighter.tokens(for: "(defn f [] 1)", language: "clojure") == nil)
     }
+
+    @Test func extensionlessFilesAreMatchedByName() {
+        #expect(SyntaxHighlighter.language(forPath: ".gitignore") == "makefile")
+        #expect(SyntaxHighlighter.language(forPath: "web/.gitignore") == "makefile")
+        #expect(SyntaxHighlighter.language(forPath: "Makefile") == "makefile")
+        #expect(SyntaxHighlighter.language(forPath: "docker/Dockerfile") == "dockerfile")
+        #expect(SyntaxHighlighter.language(forPath: "LICENSE") == nil)
+    }
+
+    /// Auto-detection guessed AWK here and colored `/web/im` as a regex.
+    @Test func gitignorePathsAreNotColored() async throws {
+        let text = "# uploads\n/web/images/logos"
+        let language = SyntaxHighlighter.language(forPath: ".gitignore")
+        let lines = try #require(await SyntaxHighlighter.tokens(for: text, language: language))
+        #expect(lines.count == 2)
+        #expect(lines[0].map(\.role) == [.comment])
+        #expect(lines[1].isEmpty)
+    }
 }
 
 @Suite struct HighlightHTMLParserTests {
