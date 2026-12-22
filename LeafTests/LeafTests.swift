@@ -217,6 +217,44 @@ final class TestRepo {
         #expect(entries.isEmpty)
     }
 
+    /// `git rm --cached` on a now-ignored file: gone from the index, still on disk. Re-adding it
+    /// at commit time silently cancelled the removal while the rest of the commit went through.
+    @Test func commitKeepsRemovalOfIgnoredFileStillOnDisk() throws {
+        let t = TestRepo()
+        try t.write("storage/logo.svg", "logo")
+        try t.write(".gitignore", "")
+        _ = try t.commitAll("initial")
+
+        try t.write(".gitignore", "/storage\n")
+        try t.run(["rm", "--cached", "storage/logo.svg"])
+
+        let paths = try t.repo.statusEntries().map(\.path)
+        #expect(Set(paths) == ["storage/logo.svg", ".gitignore"])
+        try t.repo.commit(message: "untrack logo", paths: paths, unstagePaths: [])
+
+        #expect(try t.run(["ls-tree", "-r", "--name-only", "HEAD"]) == ".gitignore\n")
+        #expect(FileManager.default.fileExists(atPath: t.url.appendingPathComponent("storage/logo.svg").path))
+        #expect(try t.repo.statusEntries().isEmpty)
+    }
+
+    /// Same, without an ignore rule: git reports the path twice (`D ` and `??`). The removal is
+    /// what gets committed, and the file stays on disk as untracked.
+    @Test func commitKeepsRemovalOfUnignoredFileStillOnDisk() throws {
+        let t = TestRepo()
+        try t.write("a.txt", "1")
+        try t.write("b.txt", "1")
+        _ = try t.commitAll("initial")
+        try t.run(["rm", "--cached", "a.txt"])
+
+        let paths = try t.repo.statusEntries().map(\.path)
+        try t.repo.commit(message: "untrack a", paths: paths, unstagePaths: [])
+
+        #expect(try t.run(["ls-tree", "-r", "--name-only", "HEAD"]) == "b.txt\n")
+        let entries = try t.repo.statusEntries()
+        #expect(entries.map(\.path) == ["a.txt"])
+        #expect(entries.first?.status == .untracked)
+    }
+
     /// A checked-file list in the tens of thousands used to overflow the kernel's argv/env size
     /// limit when git's pathspecs went on the command line — `Process.run()` surfaces that as an
     /// uncaught ObjC exception that aborts the app (the crash committing a ~33k-file deletion),

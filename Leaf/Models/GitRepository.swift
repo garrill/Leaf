@@ -1356,15 +1356,22 @@ nonisolated struct GitRepository {
         // shows, and the pathspec-less `git commit` below sweeps in the whole index, so the fix
         // is simply not to re-add it.
         //
-        // Paths still on disk are always safe to `add`. For the rest, `git ls-files --deleted`
+        // The same goes for a staged deletion whose file is still on disk (`git rm --cached`):
+        // re-adding it would put it straight back in the index, silently cancelling the removal.
+        //
+        // Other paths still on disk are safe to `add`. For the rest, `git ls-files --deleted`
         // lists exactly those gone from the working tree but still in the index (a `git rm`
         // that wasn't staged — worth adding to record the removal); any other missing path is
         // already fully staged and must be skipped. One `ls-files` call, bounded by how many
         // files are actually deleted, replaces the old per-path `ls-files --error-unmatch`
         // probe that spawned one git process for every checked path.
+        let stagedDeletions = Set(
+            try run(["diff", "--cached", "--name-only", "-z", "--diff-filter=D"])
+                .split(separator: "\u{0}", omittingEmptySubsequences: true).map(String.init)
+        )
         var pathsToStage: [String] = []
         var missingFromWorktree = false
-        for path in paths {
+        for path in paths where !stagedDeletions.contains(path) {
             if FileManager.default.fileExists(atPath: rootURL.appendingPathComponent(path).path) {
                 pathsToStage.append(path)
             } else {
